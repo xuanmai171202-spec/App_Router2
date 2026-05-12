@@ -4,19 +4,18 @@ import Credentials from 'next-auth/providers/credentials';
 import { z } from 'zod';
 import type { User } from '@/app/lib/definitions';
 import bcrypt from 'bcrypt';
-import { users } from '@/app/lib/placeholder-data';
+import postgres from 'postgres';
+
+const sql = postgres(process.env.POSTGRES_URL!, { ssl: 'require' });
 
 async function getUser(email: string): Promise<User | undefined> {
-  // MOCK: Return user from placeholder-data
-  const user = users.find((u) => u.email === email);
-  if (user) {
-    // Return a mocked user with a hashed password of "123456" for testing
-    return {
-      ...user,
-      password: await bcrypt.hash('123456', 10)
-    };
+  try {
+    const user = await sql<User[]>`SELECT * FROM users WHERE email=${email}`;
+    return user[0];
+  } catch (error) {
+    console.error('Failed to fetch user:', error);
+    throw new Error('Failed to fetch user.');
   }
-  return undefined;
 }
 
 export const { auth, signIn, signOut } = NextAuth({

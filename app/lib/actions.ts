@@ -1,10 +1,13 @@
 'use server';
 
 import { z } from 'zod';
+import postgres from 'postgres';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { signIn } from '@/auth';
 import { AuthError } from 'next-auth';
+
+const sql = postgres(process.env.POSTGRES_URL!, { ssl: 'require' });
 
 const FormSchema = z.object({
   id: z.string(),
@@ -46,9 +49,21 @@ export async function createInvoice(prevState: State, formData: FormData) {
     };
   }
 
-  // MOCK: Giả lập thời gian delay lưu database
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  
+  const { customerId, amount, status } = validatedFields.data;
+  const amountInCents = amount * 100;
+  const date = new Date().toISOString().split('T')[0];
+
+  try {
+    await sql`
+      INSERT INTO invoices (customer_id, amount, status, date)
+      VALUES (${customerId}, ${amountInCents}, ${status}, ${date})
+    `;
+  } catch (error) {
+    return {
+      message: 'Database Error: Failed to Create Invoice.',
+    };
+  }
+
   revalidatePath('/dashboard/invoices');
   redirect('/dashboard/invoices');
 }
@@ -71,8 +86,18 @@ export async function updateInvoice(
     };
   }
 
-  // MOCK: Giả lập thời gian delay cập nhật database
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  const { customerId, amount, status } = validatedFields.data;
+  const amountInCents = amount * 100;
+
+  try {
+    await sql`
+      UPDATE invoices
+      SET customer_id = ${customerId}, amount = ${amountInCents}, status = ${status}
+      WHERE id = ${id}
+    `;
+  } catch (error) {
+    return { message: 'Database Error: Failed to Update Invoice.' };
+  }
 
   revalidatePath('/dashboard/invoices');
   redirect('/dashboard/invoices');
@@ -80,8 +105,7 @@ export async function updateInvoice(
 
 export async function deleteInvoice(id: string) {
   try {
-    // MOCK: Giả lập xóa thành công
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await sql`DELETE FROM invoices WHERE id = ${id}`;
     revalidatePath('/dashboard/invoices');
     return { message: 'Deleted Invoice.' };
   } catch (error) {
